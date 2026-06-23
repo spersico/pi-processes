@@ -2,7 +2,7 @@
 // management requires long-lived streaming processes with stdin/stdout piping
 // and detached process groups, which pi.exec() does not support.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
 interface ResolveShellExecutableOptions {
@@ -43,6 +43,8 @@ export function resolveShellExecutable({
 export function spawnCommand(
   command: string,
   cwd: string,
+  stdoutFile: string,
+  stderrFile: string,
   configuredShell?: string,
 ): ChildProcess {
   const shellExecutable = resolveShellExecutable({
@@ -50,10 +52,22 @@ export function spawnCommand(
     knownPaths: DEFAULT_KNOWN_SHELL_PATHS,
   });
 
-  return spawn(shellExecutable, ["-lc", command], {
+  // Open log files as fds so the child writes directly to disk.
+  // This eliminates SIGPIPE: pi can exit without closing any read-end
+  // pipes that the child depends on for stdout/stderr.
+  const stdoutFd = openSync(stdoutFile, "a");
+  const stderrFd = openSync(stderrFile, "a");
+
+  const child = spawn(shellExecutable, ["-lc", command], {
     cwd,
     env: process.env,
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: ["pipe", stdoutFd, stderrFd],
     detached: true,
   });
+
+  // Parent closes its copy; child has inherited them.
+  closeSync(stdoutFd);
+  closeSync(stderrFd);
+
+  return child;
 }
