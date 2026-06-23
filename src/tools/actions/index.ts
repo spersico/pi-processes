@@ -19,6 +19,12 @@ import { executeList, renderListResult } from "./list";
 import { executeLogs, renderLogsCall, renderLogsResult } from "./logs";
 import { executeOutput, renderOutputCall, renderOutputResult } from "./output";
 import { executeStart, renderStartCall, renderStartResult } from "./start";
+import {
+  executeWatchAdd,
+  executeWatchList,
+  executeWatchRemove,
+  executeWatchUpdate,
+} from "./watch";
 import { executeWrite, renderWriteCall } from "./write";
 
 const DEBUG_PREVIEW_ENABLED = process.env.PI_PROCESSES_DEBUG_PREVIEW === "1";
@@ -40,6 +46,11 @@ interface ActionParams {
     repeat?: boolean;
   }>;
   preview?: "start" | "list" | "output" | "logs" | "error";
+  // watch_add / watch_remove / watch_update
+  pattern?: string;
+  stream?: "stdout" | "stderr" | "both";
+  repeat?: boolean;
+  watchIndex?: number;
 }
 
 export async function executeAction(
@@ -62,6 +73,14 @@ export async function executeAction(
       return executeClear(manager);
     case "write":
       return executeWrite(params, manager);
+    case "watch_add":
+      return executeWatchAdd(params, manager, ctx);
+    case "watch_remove":
+      return executeWatchRemove(params, manager);
+    case "watch_update":
+      return executeWatchUpdate(params, manager);
+    case "watch_list":
+      return executeWatchList(params, manager);
     case "debug_preview":
       if (!DEBUG_PREVIEW_ENABLED) {
         throw new Error(

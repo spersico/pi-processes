@@ -22,14 +22,18 @@ const PROCESS_ACTIONS = [
   "kill",
   "clear",
   "write",
+  "watch_add",
+  "watch_remove",
+  "watch_update",
+  "watch_list",
   ...(DEBUG_PREVIEW_ENABLED ? (["debug_preview"] as const) : []),
 ] as const;
 
 const ProcessesParams = Type.Object({
   action: StringEnum(PROCESS_ACTIONS, {
     description: DEBUG_PREVIEW_ENABLED
-      ? "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), debug_preview (temporary UI preview, no side effects)"
-      : "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin)",
+      ? "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), watch_add (add runtime log watch), watch_remove (remove log watch), watch_update (update log watch), watch_list (list log watches), debug_preview (temporary UI preview, no side effects)"
+      : "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), watch_add (add runtime log watch), watch_remove (remove log watch), watch_update (update log watch), watch_list (list log watches)",
   }),
   command: Type.Optional(
     Type.String({ description: "Command to run (required for start)" }),
@@ -112,6 +116,28 @@ const ProcessesParams = Type.Object({
       ),
     ),
   ),
+  // watch_add / watch_remove / watch_update params
+  pattern: Type.Optional(
+    Type.String({
+      description: "Regex pattern for watch_add",
+    }),
+  ),
+  stream: Type.Optional(
+    StringEnum(["stdout", "stderr", "both"] as const, {
+      description: "Stream filter for watch_add / watch_update",
+    }),
+  ),
+  repeat: Type.Optional(
+    Type.Boolean({
+      description: "Repeat flag for watch_add / watch_update",
+    }),
+  ),
+  watchIndex: Type.Optional(
+    Type.Number({
+      description:
+        "Watch index for watch_remove / watch_update (from watch_list)",
+    }),
+  ),
 });
 
 type ProcessesParamsType = Static<typeof ProcessesParams>;
@@ -136,6 +162,10 @@ export function setupProcessesTools(pi: ExtensionAPI, manager: ProcessManager) {
 - kill: Terminate a process (requires 'id')
 - clear: Remove all finished processes from the list
 - write: Write to process stdin (requires 'id' and 'input', optional 'end' to close stdin)
+- watch_add: Add a runtime log watch to a running process (requires 'id' and 'pattern'; optional 'stream', 'repeat')
+- watch_remove: Remove a log watch by index (requires 'id' and 'watchIndex' from watch_list)
+- watch_update: Update stream/repeat on an existing watch (requires 'id' and 'watchIndex')
+- watch_list: List all log watches for a process (requires 'id')
 ${
   DEBUG_PREVIEW_ENABLED
     ? "- debug_preview: Temporary renderer preview for process tool UIs (no process side effects)\n  - preview: start | list | output | logs | error (default: start)\n"
