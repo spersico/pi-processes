@@ -9,7 +9,11 @@ export type ProcessAction =
   | "kill"
   | "clear"
   | "write"
-  | "debug_preview";
+  | "debug_preview"
+  | "watch_add"
+  | "watch_remove"
+  | "watch_update"
+  | "watch_list";
 
 export type ProcessStatus =
   | "running"
@@ -32,6 +36,21 @@ export interface LogWatch {
   repeat?: boolean;
 }
 
+export interface WatchEntry {
+  index: number;
+  pattern: string;
+  stream: LogWatchStream;
+  repeat: boolean;
+  fired: boolean;
+  sessionId?: string;
+}
+
+export type WatchAddResult =
+  | { ok: true; index: number }
+  | { ok: false; reason: string };
+
+export type WatchMutateResult = { ok: true } | { ok: false; reason: string };
+
 export interface ProcessInfo {
   id: string;
   name: string;
@@ -48,6 +67,7 @@ export interface ProcessInfo {
   alertOnSuccess: boolean;
   alertOnFailure: boolean;
   alertOnKill: boolean;
+  logWatches?: WatchEntry[];
 }
 
 export interface LogWatchMatchEvent {

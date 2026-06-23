@@ -10,6 +10,9 @@ export type {
   ProcessInfo,
   ProcessStatus,
   StartOptions,
+  WatchAddResult,
+  WatchEntry,
+  WatchMutateResult,
   WriteResult,
 } from "./types";
 
