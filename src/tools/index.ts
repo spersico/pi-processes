@@ -26,6 +26,7 @@ const PROCESS_ACTIONS = [
   "watch_remove",
   "watch_update",
   "watch_list",
+  "claim_ownership",
   ...(DEBUG_PREVIEW_ENABLED ? (["debug_preview"] as const) : []),
 ] as const;
 
@@ -33,7 +34,7 @@ const ProcessesParams = Type.Object({
   action: StringEnum(PROCESS_ACTIONS, {
     description: DEBUG_PREVIEW_ENABLED
       ? "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), watch_add (add runtime log watch), watch_remove (remove log watch), watch_update (update log watch), watch_list (list log watches), debug_preview (temporary UI preview, no side effects)"
-      : "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), watch_add (add runtime log watch), watch_remove (remove log watch), watch_update (update log watch), watch_list (list log watches)",
+      : "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), watch_add (add runtime log watch), watch_remove (remove log watch), watch_update (update log watch), watch_list (list log watches), claim_ownership (take ownership of a process from another/dead session)",
   }),
   command: Type.Optional(
     Type.String({ description: "Command to run (required for start)" }),

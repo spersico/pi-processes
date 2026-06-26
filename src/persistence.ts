@@ -8,8 +8,23 @@ interface PersistedRegistry {
 
 const REGISTRY_VERSION = 1;
 
-export function saveToDisk(processes: ProcessInfo[], path: string): void {
-  const registry: PersistedRegistry = { version: REGISTRY_VERSION, processes };
+/**
+ * Merge-write: replace only entries owned by `sessionId`, keep all others.
+ * Prevents one session from clobbering another session's process entries.
+ */
+export function saveToDisk(
+  processes: ProcessInfo[],
+  path: string,
+  sessionId: string,
+): void {
+  const existing = loadFromDisk(path) ?? [];
+  // Keep entries that belong to other sessions unchanged
+  const others = existing.filter((p) => p.sessionId !== sessionId);
+  const merged = [...others, ...processes];
+  const registry: PersistedRegistry = {
+    version: REGISTRY_VERSION,
+    processes: merged,
+  };
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, JSON.stringify(registry, null, 2), "utf-8");
   renameSync(tmp, path);

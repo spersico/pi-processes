@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { Writable } from "node:stream";
 
 import {
+  type ClaimOwnershipResult,
   type KillResult,
   LIVE_STATUSES,
   type LogWatch,
@@ -20,7 +21,7 @@ import {
   type WriteResult,
 } from "./constants";
 import { loadFromDisk, saveToDisk } from "./persistence";
-import { isProcessGroupAlive, killProcessGroup } from "./utils";
+import { isProcessAlive, isProcessGroupAlive, killProcessGroup } from "./utils";
 import { spawnCommand } from "./utils/command-executor";
 import { LogFileWatcher } from "./utils/log-file-watcher";
 
@@ -64,6 +65,8 @@ export class ProcessManager {
   private watcher: ReturnType<typeof setInterval> | null = null;
   private getConfiguredShellPath: () => string | undefined;
   private registryPath: string;
+  private sessionId = "unknown";
+  private ownerPiPid = 0;
 
   private lastOutputEmitAt: Map<string, number> = new Map();
   private pendingOutputEmit: Map<string, NodeJS.Timeout> = new Map();
@@ -74,6 +77,55 @@ export class ProcessManager {
     this.getConfiguredShellPath =
       options?.getConfiguredShellPath ?? (() => undefined);
     this.registryPath = options?.registryPath ?? DEFAULT_REGISTRY_PATH;
+  }
+
+  /**
+   * Set the current session identity. Call once from session_start before restoreFromDisk.
+   * Triggers background orphan auto-claim via setImmediate.
+   */
+  setSessionId(id: string): void {
+    this.sessionId = id;
+    this.ownerPiPid = process.pid;
+  }
+
+  getSessionId(): string {
+    return this.sessionId;
+  }
+
+  /**
+   * Claim ownership of a process. The current session becomes the owner.
+   * Use to take over orphaned processes from a dead session.
+   */
+  claimOwnership(id: string): ClaimOwnershipResult {
+    const managed = this.processes.get(id);
+    if (!managed) return { ok: false, reason: "not_found" };
+    if (managed.sessionId === this.sessionId)
+      return { ok: false, reason: "already_owned" };
+    managed.sessionId = this.sessionId;
+    managed.ownerPiPid = this.ownerPiPid;
+    managed.lastUpdatedAt = Date.now();
+    this.persistToDisk();
+    return { ok: true, info: this.toProcessInfo(managed) };
+  }
+
+  /**
+   * Auto-claim processes whose owner Pi process is dead (orphaned).
+   * Fast and synchronous — safe to call in session_start.
+   * Returns the number of processes claimed.
+   */
+  autoClaimOrphans(): number {
+    let claimed = 0;
+    for (const managed of this.processes.values()) {
+      if (managed.sessionId === this.sessionId) continue;
+      // ownerPiPid === 0 means legacy data with no liveness tracking — treat as orphaned
+      if (isProcessAlive(managed.ownerPiPid)) continue;
+      managed.sessionId = this.sessionId;
+      managed.ownerPiPid = this.ownerPiPid;
+      managed.lastUpdatedAt = Date.now();
+      claimed++;
+    }
+    if (claimed > 0) this.persistToDisk();
+    return claimed;
   }
 
   onEvent(listener: (event: ManagerEvent) => void): () => void {
@@ -129,6 +181,7 @@ export class ProcessManager {
     // Terminal states are irreversible — never transition out of exited/killed
     if (managed.status === "exited" || managed.status === "killed") return;
     managed.status = next;
+    managed.lastUpdatedAt = Date.now();
 
     if (next === "exited" || next === "killed") {
       this.emit({ type: "process_ended", info: this.toProcessInfo(managed) });
@@ -239,6 +292,10 @@ export class ProcessManager {
       alertOnSuccess: options?.alertOnSuccess ?? false,
       alertOnFailure: options?.alertOnFailure ?? true,
       alertOnKill: options?.alertOnKill ?? false,
+      sessionId: this.sessionId,
+      ownerPiPid: this.ownerPiPid,
+      lastUpdatedAt: Date.now(),
+      owned: true,
       process: child,
       stdin: child.stdin,
       stdinClosed: false,
@@ -391,6 +448,10 @@ export class ProcessManager {
         alertOnSuccess: p.alertOnSuccess,
         alertOnFailure: p.alertOnFailure,
         alertOnKill: p.alertOnKill,
+        sessionId: p.sessionId ?? "unknown",
+        ownerPiPid: p.ownerPiPid ?? 0,
+        lastUpdatedAt: p.lastUpdatedAt ?? Date.now(),
+        owned: false, // recomputed in toProcessInfo
         process: null,
         stdin: null,
         stdinClosed: true,
@@ -517,6 +578,10 @@ export class ProcessManager {
           alertOnSuccess: false,
           alertOnFailure: true,
           alertOnKill: false,
+          sessionId: "unknown",
+          ownerPiPid: 0,
+          lastUpdatedAt: 0,
+          owned: false,
         },
         reason: "not_found",
       };
@@ -852,10 +917,10 @@ export class ProcessManager {
 
   private persistToDisk(): void {
     try {
-      const all = Array.from(this.processes.values()).map((p) =>
-        this.toProcessInfo(p),
-      );
-      saveToDisk(all, this.registryPath);
+      const owned = Array.from(this.processes.values())
+        .filter((p) => p.sessionId === this.sessionId)
+        .map((p) => this.toProcessInfo(p));
+      saveToDisk(owned, this.registryPath, this.sessionId);
     } catch {
       // Persistence failures must not crash the manager
     }
@@ -956,6 +1021,7 @@ export class ProcessManager {
             processCommand: managed.command,
             source,
             line,
+            owned: managed.sessionId === this.sessionId,
             watch: {
               index: watch.index,
               pattern: watch.pattern,
@@ -998,6 +1064,10 @@ export class ProcessManager {
       alertOnSuccess: managed.alertOnSuccess,
       alertOnFailure: managed.alertOnFailure,
       alertOnKill: managed.alertOnKill,
+      sessionId: managed.sessionId,
+      ownerPiPid: managed.ownerPiPid,
+      lastUpdatedAt: managed.lastUpdatedAt,
+      owned: managed.sessionId === this.sessionId,
       logWatches:
         managed.watches.length > 0
           ? managed.watches.map((w) => ({
@@ -1014,6 +1084,7 @@ export class ProcessManager {
 }
 
 export type {
+  ClaimOwnershipResult,
   KillResult,
   ManagerEvent,
   ProcessInfo,

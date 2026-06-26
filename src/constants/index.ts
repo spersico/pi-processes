@@ -1,4 +1,5 @@
 export type {
+  ClaimOwnershipResult,
   ExecuteResult,
   KillResult,
   LogWatch,

@@ -12,6 +12,7 @@ import type {
   ProcessesDetails,
 } from "../../constants";
 import type { ProcessManager } from "../../manager";
+import { executeClaimOwnership } from "./claim";
 import { executeClear } from "./clear";
 import { executeDebugPreview, renderDebugCall } from "./debug";
 import { executeKill, renderKillCall } from "./kill";
@@ -81,6 +82,8 @@ export async function executeAction(
       return executeWatchUpdate(params, manager);
     case "watch_list":
       return executeWatchList(params, manager);
+    case "claim_ownership":
+      return executeClaimOwnership(params, manager);
     case "debug_preview":
       if (!DEBUG_PREVIEW_ENABLED) {
         throw new Error(

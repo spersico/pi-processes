@@ -31,10 +31,10 @@ export function executeList(manager: ProcessManager): ExecuteResult {
   }
 
   const summary = processes
-    .map(
-      (p) =>
-        `${p.id} "${p.name}": ${truncateCmd(p.command)} [${formatStatus(p)}] ${formatRuntime(p.startTime, p.endTime)}`,
-    )
+    .map((p) => {
+      const ownership = p.owned ? "[OWNER]" : `[observer: ${p.sessionId}]`;
+      return `${p.id} "${p.name}": ${truncateCmd(p.command)} [${formatStatus(p)}] ${formatRuntime(p.startTime, p.endTime)} ${ownership}`;
+    })
     .join("\n");
 
   const message = `${processes.length} process(es):\n${summary}`;
@@ -108,15 +108,18 @@ export function renderListResult(
     ),
   ];
 
-  for (const process of processes) {
-    const status = formatStatusTag(process, theme);
+  for (const proc of processes) {
+    const status = formatStatusTag(proc, theme);
+    const ownershipTag = proc.owned
+      ? theme.fg("success", "[OWNER]")
+      : theme.fg("warning", `[observer: ${proc.sessionId}]`);
     lines.push(
       [
-        `- ${theme.fg("accent", process.name)} ${theme.fg("muted", `(${process.id})`)}`,
-        `  pid: ${process.pid}   status: ${status}`,
-        `  started: ${theme.fg("muted", formatTimestamp(process.startTime))}`,
-        `  ended:   ${theme.fg("muted", formatTimestamp(process.endTime))}`,
-        `  runtime: ${theme.fg("muted", formatRuntime(process.startTime, process.endTime))}`,
+        `- ${theme.fg("accent", proc.name)} ${theme.fg("muted", `(${proc.id})`)} ${ownershipTag}`,
+        `  pid: ${proc.pid}   status: ${status}`,
+        `  started: ${theme.fg("muted", formatTimestamp(proc.startTime))}`,
+        `  ended:   ${theme.fg("muted", formatTimestamp(proc.endTime))}`,
+        `  runtime: ${theme.fg("muted", formatRuntime(proc.startTime, proc.endTime))}`,
       ].join("\n"),
     );
   }

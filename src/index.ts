@@ -21,9 +21,6 @@ export default async function (pi: ExtensionAPI) {
     getConfiguredShellPath: () => configLoader.getConfig().execution.shellPath,
   });
 
-  // Restore persisted processes immediately at boot (before any session_start).
-  const restoredCount = manager.restoreFromDisk();
-
   const config = configLoader.getConfig();
 
   const { update: updateWidget, dockActions } = setupProcessesHooks(
@@ -37,24 +34,31 @@ export default async function (pi: ExtensionAPI) {
     updateWidget();
   });
 
-  // Send a persistent chat message on the first session_start if processes
-  // were restored at boot. Using sendMessage (not ui.notify) so it survives
-  // the reload transition and is visible in the conversation.
-  if (restoredCount > 0) {
-    let pending = restoredCount;
-    pi.on("session_start", async () => {
-      if (pending === 0) return;
-      const count = pending;
-      pending = 0;
+  // Restore processes on session_start so ctx (and session identity) is available.
+  // setSessionId must be called before restoreFromDisk so restored processes are
+  // immediately owned correctly and auto-claim can run for orphans.
+  pi.on("session_start", async (_event, ctx) => {
+    const sessionName =
+      ctx.sessionManager.getSessionName() ?? ctx.sessionManager.getSessionId();
+    manager.setSessionId(sessionName);
+
+    const restoredCount = manager.restoreFromDisk();
+    const claimedCount = manager.autoClaimOrphans();
+
+    if (restoredCount > 0) {
+      const claimedSuffix =
+        claimedCount > 0
+          ? ` (${claimedCount} auto-claimed from dead session${claimedCount === 1 ? "" : "s"})`
+          : "";
       safeSendMessage(
         pi,
         {
           customType: "ad-process:update",
-          content: `Restored ${count} process${count === 1 ? "" : "es"} from previous session`,
+          content: `Restored ${restoredCount} process${restoredCount === 1 ? "" : "es"} from previous session${claimedSuffix}`,
           display: true,
         },
         { triggerTurn: false },
       );
-    });
-  }
+    }
+  });
 }

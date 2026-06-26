@@ -20,3 +20,19 @@ export function isProcessGroupAlive(pgid: number): boolean {
 export function killProcessGroup(pgid: number, signal: NodeJS.Signals): void {
   process.kill(-pgid, signal);
 }
+
+/**
+ * Check if a single process (by PID) is still alive.
+ * Used to detect whether the Pi process that owned a session is still running.
+ */
+export function isProcessAlive(pid: number): boolean {
+  if (!pid || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException;
+    // EPERM: process exists but we can't signal it — still alive
+    return err.code === "EPERM";
+  }
+}

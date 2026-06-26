@@ -29,6 +29,10 @@ function makeProcess(overrides: Partial<ProcessInfo> = {}): ProcessInfo {
     alertOnSuccess: false,
     alertOnFailure: true,
     alertOnKill: false,
+    sessionId: "test-session",
+    ownerPiPid: 99999,
+    lastUpdatedAt: 1000000,
+    owned: true,
     ...overrides,
   };
 }
@@ -51,7 +55,7 @@ describe("persistence", () => {
 
   it("saveToDisk writes valid JSON to the path", () => {
     const processes = [makeProcess()];
-    saveToDisk(processes, path);
+    saveToDisk(processes, path, "test-session");
 
     const raw = readFileSync(path, "utf-8");
     const parsed = JSON.parse(raw);
@@ -61,7 +65,7 @@ describe("persistence", () => {
   });
 
   it("saveToDisk uses atomic write (tmp + rename, no leftover .tmp)", () => {
-    saveToDisk([makeProcess()], path);
+    saveToDisk([makeProcess()], path, "test-session");
     // After successful save, the .tmp file should be gone
     expect(existsSync(`${path}.tmp`)).toBe(false);
     expect(existsSync(path)).toBe(true);
@@ -107,7 +111,7 @@ describe("persistence", () => {
       }),
     ];
 
-    saveToDisk(processes, path);
+    saveToDisk(processes, path, "test-session");
     const loaded = loadFromDisk(path);
 
     expect(loaded).toHaveLength(2);
@@ -116,9 +120,43 @@ describe("persistence", () => {
   });
 
   it("round-trip: empty processes array", () => {
-    saveToDisk([], path);
+    saveToDisk([], path, "test-session");
     const loaded = loadFromDisk(path);
     expect(loaded).toEqual([]);
+  });
+
+  it("merge-write: keeps entries from other sessions", () => {
+    const other = makeProcess({ id: "proc_1", sessionId: "other-session" });
+    saveToDisk([other], path, "other-session");
+
+    const mine = makeProcess({ id: "proc_2", sessionId: "test-session" });
+    saveToDisk([mine], path, "test-session");
+
+    const loaded = loadFromDisk(path);
+    expect(loaded).toHaveLength(2);
+    const ids = loaded?.map((p) => p.id);
+    expect(ids).toContain("proc_1");
+    expect(ids).toContain("proc_2");
+  });
+
+  it("merge-write: replaces own entries only", () => {
+    const original = makeProcess({
+      id: "proc_1",
+      name: "old",
+      sessionId: "test-session",
+    });
+    saveToDisk([original], path, "test-session");
+
+    const updated = makeProcess({
+      id: "proc_1",
+      name: "new",
+      sessionId: "test-session",
+    });
+    saveToDisk([updated], path, "test-session");
+
+    const loaded = loadFromDisk(path);
+    expect(loaded).toHaveLength(1);
+    expect(loaded?.[0].name).toBe("new");
   });
 
   it("round-trip: process with logWatches survives", () => {
@@ -137,7 +175,7 @@ describe("persistence", () => {
       }),
     ];
 
-    saveToDisk(processes, path);
+    saveToDisk(processes, path, "test-session");
     const loaded = loadFromDisk(path);
 
     expect(loaded?.[0].logWatches).toHaveLength(1);

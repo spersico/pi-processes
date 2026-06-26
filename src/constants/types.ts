@@ -13,7 +13,8 @@ export type ProcessAction =
   | "watch_add"
   | "watch_remove"
   | "watch_update"
-  | "watch_list";
+  | "watch_list"
+  | "claim_ownership";
 
 export type ProcessStatus =
   | "running"
@@ -68,6 +69,14 @@ export interface ProcessInfo {
   alertOnFailure: boolean;
   alertOnKill: boolean;
   logWatches?: WatchEntry[];
+  /** Session name/id that owns this process. Set at start or claim time. */
+  sessionId: string;
+  /** PID of the Pi process that owns this process. Used for orphan detection. */
+  ownerPiPid: number;
+  /** Epoch ms of last state change. */
+  lastUpdatedAt: number;
+  /** True when the current session is the owner. Computed at read time, not persisted reliably. */
+  owned: boolean;
 }
 
 export interface LogWatchMatchEvent {
@@ -76,6 +85,8 @@ export interface LogWatchMatchEvent {
   processCommand: string;
   source: "stdout" | "stderr";
   line: string;
+  /** True when the current session owns the process that triggered this watch. */
+  owned: boolean;
   watch: {
     index: number;
     pattern: string;
@@ -90,6 +101,10 @@ export type ManagerEvent =
   | { type: "process_output_changed"; id: string }
   | { type: "process_watch_matched"; match: LogWatchMatchEvent }
   | { type: "processes_changed" };
+
+export type ClaimOwnershipResult =
+  | { ok: true; info: ProcessInfo }
+  | { ok: false; reason: "not_found" | "already_owned" };
 
 export type KillResult =
   | { ok: true; info: ProcessInfo }

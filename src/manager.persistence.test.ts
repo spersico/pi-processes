@@ -145,9 +145,14 @@ describe("process persistence", () => {
           alertOnSuccess: false,
           alertOnFailure: true,
           alertOnKill: false,
+          sessionId: "test-session",
+          ownerPiPid: 0,
+          lastUpdatedAt: Date.now(),
+          owned: true,
         },
       ],
       registryPath,
+      "test-session",
     );
 
     const manager2 = new ProcessManager({ registryPath });

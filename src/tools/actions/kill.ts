@@ -46,6 +46,16 @@ export async function executeKill(
     };
   }
 
+  if (!proc.owned) {
+    const message =
+      `Cannot kill "${proc.name}" (${proc.id}): owned by session "${proc.sessionId}". ` +
+      `Use claim_ownership first.`;
+    return {
+      content: [{ type: "text", text: message }],
+      details: { action: "kill", success: false, message },
+    };
+  }
+
   const result = await manager.kill(proc.id, {
     signal: "SIGTERM",
     timeoutMs: 3000,
