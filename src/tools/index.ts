@@ -324,6 +324,8 @@ export function setupProcessesTools(pi: ExtensionAPI, manager: ProcessManager) {
       "Manage background or long-running processes without blocking the conversation",
     promptGuidelines: [
       "Use the `process` tool for long-running commands, background tasks, and processes that need to be monitored for output or crashes.",
+      "Use the `process` tool instead of shell background patterns such as &, nohup, disown, or setsid when the process tool fits.",
+      "When using the `process` tool to run tests, always add a log watch for the test runner's pass/fail completion output, instead of waiting for the process to exit.",
     ],
 
     parameters: ProcessesParams,
