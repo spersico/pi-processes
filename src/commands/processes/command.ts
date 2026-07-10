@@ -1,12 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ProcessesComponent } from "../../components/processes-component";
-import type { DockActions } from "../../hooks/widget";
+import type { ProcessWidgetControls } from "../../hooks/widget";
 import type { ProcessManager } from "../../manager";
 
 export function registerPsCommand(
   pi: ExtensionAPI,
   manager: ProcessManager,
-  dockActions: DockActions,
+  processWidgetControls: ProcessWidgetControls,
 ): void {
   pi.registerCommand("ps", {
     description: "View and manage background processes",
@@ -15,24 +15,23 @@ export function registerPsCommand(
         return;
       }
 
-      const result = await ctx.ui.custom<string | null>(
-        (tui, theme, _keybindings, done) => {
+      processWidgetControls.setStatusWidgetSuppressed(true);
+      try {
+        await ctx.ui.custom<string | null>((tui, theme, _keybindings, done) => {
           return new ProcessesComponent(
             tui,
             theme,
             (processId?: string) => {
               if (processId) {
-                dockActions.setFocus(processId);
+                processWidgetControls.dockActions.setFocus(processId);
               }
               done(processId ?? null);
             },
             manager,
           );
-        },
-      );
-
-      if (result === undefined) {
-        return;
+        });
+      } finally {
+        processWidgetControls.setStatusWidgetSuppressed(false);
       }
     },
   });

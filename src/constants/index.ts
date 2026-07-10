@@ -1,4 +1,5 @@
 export type {
+  ClaimOwnershipResult,
   ExecuteResult,
   KillResult,
   LogWatch,
@@ -10,6 +11,9 @@ export type {
   ProcessInfo,
   ProcessStatus,
   StartOptions,
+  WatchAddResult,
+  WatchEntry,
+  WatchMutateResult,
   WriteResult,
 } from "./types";
 

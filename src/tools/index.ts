@@ -7,12 +7,198 @@ import type {
   ToolRenderResultOptions,
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { type Static, Type } from "typebox";
+import { type Static, type TObjectOptions, Type } from "typebox";
 import type { ProcessesDetails } from "../constants";
 import type { ProcessManager } from "../manager";
 import { executeAction, renderActionCall, renderActionResult } from "./actions";
 
 const DEBUG_PREVIEW_ENABLED = process.env.PI_PROCESSES_DEBUG_PREVIEW === "1";
+
+const WatchStream = StringEnum(["stdout", "stderr", "both"] as const, {
+  description:
+    "Which stream to watch (default: both). Use stdout/stderr to reduce noise.",
+});
+
+const LogWatch = Type.Object(
+  {
+    pattern: Type.String({
+      description:
+        "Regular expression pattern to match against process output lines",
+    }),
+    stream: Type.Optional(WatchStream),
+    repeat: Type.Optional(
+      Type.Boolean({
+        description:
+          "Trigger every time this pattern matches (default: false, one-time)",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+const BaseProcessIdParams = {
+  id: Type.String({
+    description: "Process ID, returned by start and list",
+  }),
+};
+
+const ProcessParamVariants = [
+  Type.Object(
+    {
+      action: Type.Literal("start"),
+      command: Type.String({ description: "Command to run" }),
+      name: Type.String({
+        description:
+          "Friendly name for the process, e.g. 'backend-dev', 'test-runner'",
+      }),
+      cwd: Type.Optional(
+        Type.String({
+          description:
+            "Working directory for the command. Defaults to the session working directory. Prefer this over 'cd dir && command' shell wrappers.",
+        }),
+      ),
+      alertOnSuccess: Type.Optional(
+        Type.Boolean({
+          description:
+            "Get a turn to react when process completes successfully (default: false). Use for builds/tests where you need confirmation.",
+        }),
+      ),
+      alertOnFailure: Type.Optional(
+        Type.Boolean({
+          description:
+            "Get a turn to react when process fails/crashes (default: true). Use to be alerted of unexpected failures.",
+        }),
+      ),
+      alertOnKill: Type.Optional(
+        Type.Boolean({
+          description:
+            "Get a turn to react when process is killed by external signal (default: false). Note: killing via tool never triggers a turn.",
+        }),
+      ),
+      logWatches: Type.Optional(Type.Array(LogWatch)),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("list"),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("output"),
+      ...BaseProcessIdParams,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("logs"),
+      ...BaseProcessIdParams,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("kill"),
+      ...BaseProcessIdParams,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("clear"),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("write"),
+      ...BaseProcessIdParams,
+      input: Type.String({
+        description: "Data to write to process stdin",
+      }),
+      end: Type.Optional(
+        Type.Boolean({
+          description:
+            "Close stdin after writing (use for programs reading until EOF)",
+        }),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("watch_add"),
+      ...BaseProcessIdParams,
+      pattern: Type.String({
+        description: "Regex pattern to match per output line",
+      }),
+      stream: Type.Optional(WatchStream),
+      repeat: Type.Optional(
+        Type.Boolean({
+          description:
+            "Trigger every time this pattern matches (default: false, one-time)",
+        }),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("watch_remove"),
+      ...BaseProcessIdParams,
+      watchIndex: Type.Number({
+        description: "Watch index from watch_list",
+      }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("watch_update"),
+      ...BaseProcessIdParams,
+      watchIndex: Type.Number({
+        description: "Watch index from watch_list",
+      }),
+      stream: Type.Optional(WatchStream),
+      repeat: Type.Optional(
+        Type.Boolean({
+          description: "Repeat flag for the existing watch",
+        }),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("watch_list"),
+      ...BaseProcessIdParams,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      action: Type.Literal("claim_ownership"),
+      ...BaseProcessIdParams,
+    },
+    { additionalProperties: false },
+  ),
+];
+
+const DebugPreviewParams = Type.Object(
+  {
+    action: Type.Literal("debug_preview"),
+    preview: Type.Optional(
+      StringEnum(["start", "list", "output", "logs", "error"] as const, {
+        description:
+          "Which rendered result variant to preview (default: start)",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
 
 const PROCESS_ACTIONS = [
   "start",
@@ -22,97 +208,110 @@ const PROCESS_ACTIONS = [
   "kill",
   "clear",
   "write",
+  "watch_add",
+  "watch_remove",
+  "watch_update",
+  "watch_list",
+  "claim_ownership",
   ...(DEBUG_PREVIEW_ENABLED ? (["debug_preview"] as const) : []),
 ] as const;
 
-const ProcessesParams = Type.Object({
-  action: StringEnum(PROCESS_ACTIONS, {
-    description: DEBUG_PREVIEW_ENABLED
-      ? "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin), debug_preview (temporary UI preview, no side effects)"
-      : "Action: start (run command), list (show all), output (get recent output), logs (get log file paths), kill (terminate), clear (remove finished), write (write to stdin)",
-  }),
-  command: Type.Optional(
-    Type.String({ description: "Command to run (required for start)" }),
-  ),
-  name: Type.Optional(
-    Type.String({
-      description:
-        "Friendly name for the process (required for start, e.g. 'backend-dev', 'test-runner')",
+const ActionSpecificParams = DEBUG_PREVIEW_ENABLED
+  ? [...ProcessParamVariants, DebugPreviewParams]
+  : ProcessParamVariants;
+
+const ProcessesParams = Type.Object(
+  {
+    action: StringEnum(PROCESS_ACTIONS, {
+      description: "Action to perform",
     }),
-  ),
-  id: Type.Optional(
-    Type.String({
-      description:
-        "Process ID, returned by start and list actions (required for output/kill/logs/write)",
-    }),
-  ),
-  input: Type.Optional(
-    Type.String({
-      description: "Data to write to process stdin (required for write action)",
-    }),
-  ),
-  end: Type.Optional(
-    Type.Boolean({
-      description:
-        "Close stdin after writing (optional for write action, use for programs reading until EOF)",
-    }),
-  ),
-  alertOnSuccess: Type.Optional(
-    Type.Boolean({
-      description:
-        "Get a turn to react when process completes successfully (default: false). Use for builds/tests where you need confirmation.",
-    }),
-  ),
-  alertOnFailure: Type.Optional(
-    Type.Boolean({
-      description:
-        "Get a turn to react when process fails/crashes (default: true). Use to be alerted of unexpected failures.",
-    }),
-  ),
-  alertOnKill: Type.Optional(
-    Type.Boolean({
-      description:
-        "Get a turn to react when process is killed by external signal (default: false). Note: killing via tool never triggers a turn.",
-    }),
-  ),
-  preview: Type.Optional(
-    StringEnum(["start", "list", "output", "logs", "error"] as const, {
-      description:
-        "For action=debug_preview only: which rendered result variant to preview (default: start)",
-    }),
-  ),
-  cwd: Type.Optional(
-    Type.String({
-      description:
-        "Working directory for the command (for start action). Defaults to the session working directory. Prefer this over 'cd dir && command' shell wrappers.",
-    }),
-  ),
-  logWatches: Type.Optional(
-    Type.Array(
-      Type.Object(
-        {
-          pattern: Type.String({
-            description:
-              "Regular expression pattern to match against process output lines",
-          }),
-          stream: Type.Optional(
-            StringEnum(["stdout", "stderr", "both"] as const, {
-              description:
-                "Which stream to watch (default: both). Use stdout/stderr to reduce noise.",
-            }),
-          ),
-          repeat: Type.Optional(
-            Type.Boolean({
-              description:
-                "Trigger every time this pattern matches (default: false, one-time)",
-            }),
-          ),
-        },
-        { additionalProperties: false },
-      ),
+    command: Type.Optional(
+      Type.String({ description: "Command to run (required for start)" }),
     ),
-  ),
-});
+    name: Type.Optional(
+      Type.String({
+        description:
+          "Friendly name for the process (required for start, e.g. 'backend-dev', 'test-runner')",
+      }),
+    ),
+    id: Type.Optional(
+      Type.String({
+        description:
+          "Process ID, returned by start and list (required for output/logs/kill/write/watch_add/watch_remove/watch_update/watch_list/claim_ownership)",
+      }),
+    ),
+    input: Type.Optional(
+      Type.String({
+        description: "Data to write to process stdin (required for write)",
+      }),
+    ),
+    end: Type.Optional(
+      Type.Boolean({
+        description:
+          "Close stdin after writing (optional for write; use for programs reading until EOF)",
+      }),
+    ),
+    cwd: Type.Optional(
+      Type.String({
+        description:
+          "Working directory for the command (optional for start). Defaults to the session working directory. Prefer this over 'cd dir && command' shell wrappers.",
+      }),
+    ),
+    alertOnSuccess: Type.Optional(
+      Type.Boolean({
+        description:
+          "Get a turn to react when process completes successfully (default: false). Use for builds/tests where you need confirmation.",
+      }),
+    ),
+    alertOnFailure: Type.Optional(
+      Type.Boolean({
+        description:
+          "Get a turn to react when process fails/crashes (default: true). Use to be alerted of unexpected failures.",
+      }),
+    ),
+    alertOnKill: Type.Optional(
+      Type.Boolean({
+        description:
+          "Get a turn to react when process is killed by external signal (default: false). Note: killing via tool never triggers a turn.",
+      }),
+    ),
+    logWatches: Type.Optional(
+      Type.Array(LogWatch, {
+        description: "Initial runtime log watches (optional for start)",
+      }),
+    ),
+    preview: Type.Optional(
+      StringEnum(["start", "list", "output", "logs", "error"] as const, {
+        description:
+          "Rendered result variant to preview (optional for debug_preview only; default: start)",
+      }),
+    ),
+    pattern: Type.Optional(
+      Type.String({
+        description:
+          "Regex pattern to match per output line (required for watch_add)",
+      }),
+    ),
+    stream: Type.Optional(WatchStream),
+    repeat: Type.Optional(
+      Type.Boolean({
+        description: "Repeat flag (optional for watch_add / watch_update)",
+      }),
+    ),
+    watchIndex: Type.Optional(
+      Type.Number({
+        description:
+          "Watch index from watch_list (required for watch_remove / watch_update)",
+      }),
+    ),
+  },
+  {
+    additionalProperties: false,
+    anyOf: ActionSpecificParams,
+    description:
+      "Visible flattened parameters plus action-specific validation selected by action.",
+  } satisfies TObjectOptions,
+);
 
 type ProcessesParamsType = Static<typeof ProcessesParams>;
 
@@ -120,37 +319,13 @@ export function setupProcessesTools(pi: ExtensionAPI, manager: ProcessManager) {
   pi.registerTool<typeof ProcessesParams, ProcessesDetails>({
     name: "process",
     label: "Process",
-    description: `Manage background processes. Actions:
-- start: Run command in background (requires 'name' and 'command')
-  - cwd (optional): Working directory for the command. Defaults to the session working directory. Use the cwd parameter instead of 'cd dir && command' shell wrappers.
-  - alertOnSuccess (default: false): Get a turn to react when process completes successfully
-  - alertOnFailure (default: true): Get a turn to react when process crashes/fails
-  - alertOnKill (default: false): Get a turn to react if killed by external signal (killing via tool never triggers a turn)
-  - logWatches (optional): Runtime output watches that trigger immediate alerts while running
-    - pattern: regex string to match per output line
-    - stream: stdout | stderr | both (default both)
-    - repeat: false by default (single-fire). Set true for repeat alerts
-- list: Show all managed processes with their IDs and names
-- output: Get recent stdout/stderr (requires 'id')
-- logs: Get log file paths to inspect with read tool (requires 'id')
-- kill: Terminate a process (requires 'id')
-- clear: Remove all finished processes from the list
-- write: Write to process stdin (requires 'id' and 'input', optional 'end' to close stdin)
-${
-  DEBUG_PREVIEW_ENABLED
-    ? "- debug_preview: Temporary renderer preview for process tool UIs (no process side effects)\n  - preview: start | list | output | logs | error (default: start)\n"
-    : ""
-}
-Important: You DON'T need to poll or wait for processes. Notifications arrive automatically based on your preferences. Start processes and continue with other work - you'll be informed if something requires attention.
-
-Note: User always sees process updates in the UI. The notify flags control whether YOU (the agent) get a turn to react (e.g. check results, fix code, restart).`,
+    description: `Manage processes in the background. Get real-time notifications for output (with log watches), crashes, and completion.`,
     promptSnippet:
-      "Manage background processes without blocking the conversation",
+      "Manage background or long-running processes without blocking the conversation",
     promptGuidelines: [
-      "Use the process tool for long-running commands such as dev servers, test watchers, build watchers, and log tails instead of bash.",
-      "Avoid shell background patterns such as &, nohup, disown, or setsid when the process tool fits.",
-      "After starting a process, continue other work instead of waiting for it.",
-      "Use the pi-processes skill for examples and best practices when a task depends on background processes.",
+      "Use the `process` tool for long-running commands, background tasks, and processes that need to be monitored for output or crashes.",
+      "Use the `process` tool instead of shell background patterns such as &, nohup, disown, or setsid when the process tool fits.",
+      "When using the `process` tool to run tests, always add a log watch for the test runner's pass/fail completion output, instead of waiting for the process to exit.",
     ],
 
     parameters: ProcessesParams,

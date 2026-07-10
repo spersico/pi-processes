@@ -42,10 +42,17 @@ function formatBytes(bytes: number): string {
   return `${bytes}B`;
 }
 
+function toSingleLine(value: string): string {
+  // Process commands may be multi-line shell snippets. A literal newline inside
+  // a table cell breaks the panel layout and leaves stale cells on navigation.
+  return value.replace(/[\r\n\t]+/g, " ");
+}
+
 function truncate(str: string, maxLen: number): string {
-  if (maxLen <= 3) return str.slice(0, maxLen);
-  if (str.length <= maxLen) return str;
-  return `${str.slice(0, maxLen - 3)}...`;
+  const singleLine = toSingleLine(str);
+  if (maxLen <= 3) return singleLine.slice(0, maxLen);
+  if (singleLine.length <= maxLen) return singleLine;
+  return `${singleLine.slice(0, maxLen - 3)}...`;
 }
 
 function fitCell(
@@ -53,7 +60,7 @@ function fitCell(
   width: number,
   align: "left" | "right" = "left",
 ): string {
-  const truncated = truncateToWidth(value, Math.max(0, width));
+  const truncated = truncateToWidth(toSingleLine(value), Math.max(0, width));
   const pad = Math.max(0, width - visibleWidth(truncated));
   if (align === "right") {
     return " ".repeat(pad) + truncated;
@@ -249,6 +256,9 @@ export class ProcessesComponent implements Component {
       lines.push(padLine(""));
     } else {
       const prefixWidth = 2;
+      const columnGap = " ";
+      const gapWidth = visibleWidth(columnGap);
+      const gapCount = 4;
 
       // Responsive column widths based on available space
       // Minimum widths: id=6, name=8, cmd=4, status=10, time=4, size=4 = ~40 chars minimum
@@ -267,13 +277,15 @@ export class ProcessesComponent implements Component {
         : "";
       const headerSuffixLen = hasProcessScroll ? headerSuffixText.length : 0;
 
-      // Calculate command column width based on remaining space
+      // Calculate command column width based on remaining space. Include the
+      // one-column gutters so adjacent columns never visually run together.
       const fixedWidth =
         prefixWidth +
         processWidth +
         statusWidth +
         timeWidth +
         sizeWidth +
+        gapWidth * gapCount +
         headerSuffixLen;
       const cmdWidth = Math.max(4, innerWidth - fixedWidth);
 
@@ -281,9 +293,13 @@ export class ProcessesComponent implements Component {
       const header =
         "  " +
         dim("Process".padEnd(processWidth)) +
+        columnGap +
         dim("Command".padEnd(cmdWidth)) +
+        columnGap +
         dim("Status".padEnd(statusWidth)) +
+        columnGap +
         dim("Time".padEnd(timeWidth)) +
+        columnGap +
         dim("Size".padStart(sizeWidth)) +
         (hasProcessScroll ? dim(headerSuffixText) : "");
       lines.push(padLine(header));
@@ -318,9 +334,13 @@ export class ProcessesComponent implements Component {
 
         const row =
           fitCell(processCell, processWidth) +
+          columnGap +
           fitCell(truncate(proc.command, cmdWidth - 1), cmdWidth) +
+          columnGap +
           fitCell(statusText, statusWidth) +
+          columnGap +
           fitCell(formatRuntime(proc.startTime, proc.endTime), timeWidth) +
+          columnGap +
           fitCell(formatBytes(totalSize), sizeWidth, "right");
 
         if (isSelected) {

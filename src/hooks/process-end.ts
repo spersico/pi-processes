@@ -24,10 +24,12 @@ export function setupProcessEndHook(pi: ExtensionAPI, manager: ProcessManager) {
     // Determine if the agent should get a turn to react to this process ending.
     // When true, the agent receives the message in its context and can respond
     // (e.g. check results, fix code, restart the process).
+    // Only the owning session fires alerts — observers get no agent turns.
     const triggerAgentTurn =
-      (info.status === "killed" && info.alertOnKill) ||
-      (info.status === "exited" && info.success && info.alertOnSuccess) ||
-      (info.status === "exited" && !info.success && info.alertOnFailure);
+      info.owned &&
+      ((info.status === "killed" && info.alertOnKill) ||
+        (info.status === "exited" && info.success && info.alertOnSuccess) ||
+        (info.status === "exited" && !info.success && info.alertOnFailure));
 
     const runtime = formatRuntime(info.startTime, info.endTime);
 

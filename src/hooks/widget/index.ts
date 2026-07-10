@@ -1,2 +1,2 @@
 export { setupProcessWidget } from "./setup";
-export type { DockActions } from "./types";
+export type { DockActions, ProcessWidgetControls } from "./types";

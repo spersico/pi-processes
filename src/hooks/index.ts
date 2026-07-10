@@ -6,15 +6,15 @@ import { setupCleanupHook } from "./cleanup";
 import { setupMessageRenderer } from "./message-renderer";
 import { setupProcessEndHook } from "./process-end";
 import { setupProcessWatchHook } from "./process-watch";
-import { type DockActions, setupProcessWidget } from "./widget";
+import { type ProcessWidgetControls, setupProcessWidget } from "./widget";
 
-export type { DockActions };
+export type { DockActions, ProcessWidgetControls } from "./widget";
 
 export function setupProcessesHooks(
   pi: ExtensionAPI,
   manager: ProcessManager,
   config: ResolvedProcessesConfig,
-): { update: () => void; dockActions: DockActions } {
+): ProcessWidgetControls {
   setupCleanupHook(pi, manager);
   setupProcessEndHook(pi, manager);
   setupProcessWatchHook(pi, manager);

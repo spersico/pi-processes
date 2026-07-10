@@ -16,5 +16,11 @@ export interface DockActions {
   toggle(): void;
 }
 
+export interface ProcessWidgetControls {
+  update(): void;
+  setStatusWidgetSuppressed(suppressed: boolean): void;
+  dockActions: DockActions;
+}
+
 export const STATUS_WIDGET_ID = "processes-status";
 export const LOG_DOCK_WIDGET_ID = "processes-dock";

@@ -38,6 +38,10 @@ function mockProcess(overrides?: Partial<ProcessInfo>): ProcessInfo {
     alertOnSuccess: false,
     alertOnFailure: true,
     alertOnKill: false,
+    sessionId: "debug",
+    ownerPiPid: 0,
+    lastUpdatedAt: now,
+    owned: true,
     ...overrides,
   };
 }

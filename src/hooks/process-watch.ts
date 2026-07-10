@@ -41,6 +41,9 @@ export function setupProcessWatchHook(
     if (event.type !== "process_watch_matched") return;
 
     const match = event.match;
+
+    // Only the owning session fires watch alerts — observers get no agent turns.
+    if (!match.owned) return;
     const message =
       `Watch matched for '${match.processName}' (${match.processId}) ` +
       `[${match.source}] /${match.watch.pattern}/`;
