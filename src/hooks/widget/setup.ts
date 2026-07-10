@@ -11,6 +11,7 @@ import {
   type DockActions,
   type DockState,
   LOG_DOCK_WIDGET_ID,
+  type ProcessWidgetControls,
   STATUS_WIDGET_ID,
 } from "./types";
 
@@ -18,10 +19,11 @@ export function setupProcessWidget(
   pi: ExtensionAPI,
   manager: ProcessManager,
   config: ResolvedProcessesConfig,
-) {
+): ProcessWidgetControls {
   let activeCtx: ExtensionContext | null = null;
   let logDockComponent: LogDockComponent | null = null;
   let logDockComponentTui: { requestRender(): void } | null = null;
+  let statusWidgetSuppressed = false;
 
   const dockState: DockState = {
     visibility: "hidden",
@@ -32,7 +34,10 @@ export function setupProcessWidget(
   function updateWidget() {
     if (!activeCtx?.hasUI) return;
 
-    if (!configLoader.getConfig().widget.showStatusWidget) {
+    if (
+      statusWidgetSuppressed ||
+      !configLoader.getConfig().widget.showStatusWidget
+    ) {
       activeCtx.ui.setWidget(STATUS_WIDGET_ID, undefined);
     } else {
       const processes = manager.list();
@@ -163,5 +168,12 @@ export function setupProcessWidget(
     ctx.ui.setWidget(LOG_DOCK_WIDGET_ID, undefined);
   });
 
-  return { update: updateWidget, dockActions };
+  return {
+    update: updateWidget,
+    setStatusWidgetSuppressed(suppressed: boolean) {
+      statusWidgetSuppressed = suppressed;
+      updateWidget();
+    },
+    dockActions,
+  };
 }

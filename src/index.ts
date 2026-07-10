@@ -23,12 +23,9 @@ export default async function (pi: ExtensionAPI) {
 
   const config = configLoader.getConfig();
 
-  const { update: updateWidget, dockActions } = setupProcessesHooks(
-    pi,
-    manager,
-    config,
-  );
-  setupProcessesCommands(pi, manager, dockActions);
+  const processWidgetControls = setupProcessesHooks(pi, manager, config);
+  const { update: updateWidget } = processWidgetControls;
+  setupProcessesCommands(pi, manager, processWidgetControls);
   setupProcessesTools(pi, manager);
   registerProcessesSettings(pi, () => {
     updateWidget();

@@ -10,7 +10,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { DockActions } from "../hooks/widget";
+import type { ProcessWidgetControls } from "../hooks/widget";
 import type { ProcessManager } from "../manager";
 import { registerPsClearCommand } from "./clear";
 import { registerPsDockCommand } from "./dock";
@@ -22,12 +22,12 @@ import { registerPsCommand } from "./processes";
 export function setupProcessesCommands(
   pi: ExtensionAPI,
   manager: ProcessManager,
-  dockActions: DockActions,
+  processWidgetControls: ProcessWidgetControls,
 ): void {
-  registerPsCommand(pi, manager, dockActions);
-  registerPsPinCommand(pi, manager, dockActions);
+  registerPsCommand(pi, manager, processWidgetControls);
+  registerPsPinCommand(pi, manager, processWidgetControls.dockActions);
   registerPsLogsCommand(pi, manager);
-  registerPsKillCommand(pi, manager, dockActions);
+  registerPsKillCommand(pi, manager, processWidgetControls.dockActions);
   registerPsClearCommand(pi, manager);
-  registerPsDockCommand(pi, dockActions);
+  registerPsDockCommand(pi, processWidgetControls.dockActions);
 }
